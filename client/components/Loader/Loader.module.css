@@ -1,0 +1,64 @@
+.loaderContainer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--bg-primary);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: var(--z-loader);
+  overflow: hidden;
+}
+
+.loaderContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.logoSvg {
+  width: 110px;
+  height: 110px;
+  margin-bottom: 28px;
+  filter: drop-shadow(0 0 8px rgba(197, 160, 89, 0.2));
+}
+
+.textWrapper {
+  margin-top: 8px;
+}
+
+.brandTitle {
+  font-size: 1.5rem;
+  letter-spacing: 0.25em;
+  color: var(--text-primary);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.05);
+  margin-bottom: 8px;
+  font-weight: 300;
+}
+
+.brandSubtitle {
+  font-size: 0.6rem;
+  letter-spacing: 0.35em;
+  color: var(--gold-primary);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.lineContainer {
+  width: 150px;
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.04);
+  margin-top: 32px;
+  position: relative;
+  overflow: hidden;
+}
+
+.progressLine {
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--gold-light), transparent);
+  box-shadow: 0 0 8px var(--gold-glow);
+}
