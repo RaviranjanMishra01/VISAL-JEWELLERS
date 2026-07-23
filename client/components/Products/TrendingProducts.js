@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { FiStar } from 'react-icons/fi';
-import { products } from '@/lib/db';
+import { useCart } from '@/context/CartContext';
+import { products as staticProducts } from '@/lib/db';
 import styles from './TrendingProducts.module.css';
 
 // SVG Assets for Jewelry
@@ -59,6 +60,67 @@ const CharmSVG = ({ color = '#C5A059' }) => (
 
 export default function TrendingProducts() {
   const [activeTab, setActiveTab] = useState('featured');
+  const [localProducts, setLocalProducts] = useState(staticProducts);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+
+  // Cart Context Wishlist hook
+  const { isInWishlist } = useCart();
+
+  useEffect(() => {
+    const handleParams = () => {
+      const params = new URLSearchParams(window.location.search);
+      setSearchQuery(params.get('search') || '');
+      setWishlistOnly(params.get('wishlist') === 'true');
+    };
+    handleParams();
+
+    window.addEventListener('popstate', handleParams);
+    window.addEventListener('location-change', handleParams);
+    return () => {
+      window.removeEventListener('popstate', handleParams);
+      window.removeEventListener('location-change', handleParams);
+    };
+  }, []);
+
+  useEffect(() => {
+    async function fetchProducts() {
+      try {
+        const res = await fetch('/api/products');
+        if (res.ok) {
+          const data = await res.json();
+          setLocalProducts(data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch initial products:', err);
+      }
+    }
+    fetchProducts();
+
+    let sse;
+    function connectSSE() {
+      sse = new EventSource('/api/products/stream');
+      sse.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'initial' || msg.type === 'products') {
+            setLocalProducts(msg.products);
+          }
+        } catch (e) {
+          console.error('Error parsing SSE update:', e);
+        }
+      };
+      sse.onerror = () => {
+        sse.close();
+        setTimeout(connectSSE, 5000);
+      };
+    }
+    connectSSE();
+
+    return () => {
+      if (sse) sse.close();
+    };
+  }, []);
 
   const tabs = [
     { id: 'featured', label: 'Featured' },
@@ -68,9 +130,29 @@ export default function TrendingProducts() {
 
   // Slice unified product database into tabs dynamically
   const productsData = {
-    featured: products.slice(0, 5),
-    new_arrivals: products.slice(5, 10),
-    best_seller: [products[0], products[4], products[8], products[13], products[15]],
+    featured: localProducts.slice(0, 5),
+    new_arrivals: [...localProducts].reverse().slice(0, 5),
+    best_seller: [
+      localProducts[0] || staticProducts[0],
+      localProducts[4] || staticProducts[4],
+      localProducts[8] || staticProducts[8],
+      localProducts[12] || localProducts[localProducts.length - 1] || staticProducts[12]
+    ].filter(Boolean),
+  };
+
+  const getFilteredProducts = (tabItems) => {
+    let items = tabItems;
+    if (wishlistOnly) {
+      items = localProducts.filter(p => isInWishlist(p.id));
+    } else if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      items = localProducts.filter(p => 
+        p.title.toLowerCase().includes(q) || 
+        p.brand.toLowerCase().includes(q) || 
+        p.category.toLowerCase().includes(q)
+      );
+    }
+    return items;
   };
 
   const getSVG = (type, color) => {
@@ -88,18 +170,27 @@ export default function TrendingProducts() {
   return (
     <section className={styles.section} id="shop">
       <div className={styles.header}>
-        <h2>Trending Products</h2>
-        <div className={styles.tabs}>
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              className={`${styles.tabBtn} ${activeTab === tab.id ? styles.tabActive : ''} interactive`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {wishlistOnly ? (
+          <h2>My Wishlist Catalog ({getFilteredProducts([]).length} items)</h2>
+        ) : searchQuery ? (
+          <h2>Search Results for "{searchQuery}" ({getFilteredProducts([]).length} items)</h2>
+        ) : (
+          <h2>Trending Products</h2>
+        )}
+        
+        {!wishlistOnly && !searchQuery && (
+          <div className={styles.tabs}>
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                className={`${styles.tabBtn} ${activeTab === tab.id ? styles.tabActive : ''} interactive`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className={styles.gridWrapper}>
@@ -108,8 +199,8 @@ export default function TrendingProducts() {
           layout
         >
           <AnimatePresence mode="popLayout">
-            {productsData[activeTab].map((product, idx) => (
-              <Link href={`/product/${product.id}`} key={`${activeTab}-${product.id}`} passHref legacyBehavior>
+            {getFilteredProducts(productsData[activeTab]).map((product, idx) => (
+              <Link href={`/product/${product.id}`} key={`${activeTab}-${product.id}-${wishlistOnly}-${searchQuery}`} passHref legacyBehavior>
                 <motion.a
                   layout
                   initial={{ opacity: 0, scale: 0.9 }}
@@ -124,8 +215,16 @@ export default function TrendingProducts() {
                   )}
 
                   {/* Product Image Area */}
-                  <div className={styles.imageContainer}>
-                    {getSVG(product.svgType, product.color)}
+                  <div className={styles.imageContainer} style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {product.images && product.images.length > 0 ? (
+                      <img
+                        src={product.images[0]}
+                        alt={product.title}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      getSVG(product.svgType, product.color)
+                    )}
                   </div>
 
                   {/* Info Area */}

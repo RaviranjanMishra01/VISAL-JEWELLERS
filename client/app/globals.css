@@ -198,9 +198,4 @@ p {
   width: 100%;
 }
 
-/* Hide default cursor on desktop */
-@media (min-width: 1025px) {
-  html, body, a, button, select, input {
-    cursor: none !important;
-  }
-}
+

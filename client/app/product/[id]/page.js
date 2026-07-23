@@ -3,10 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useCart } from '@/context/CartContext';
 import Navbar from '@/components/Navbar/Navbar';
 import Footer from '@/components/Footer/Footer';
-import Cursor from '@/components/Cursor/Cursor';
-import { getProductById, getRelatedProducts } from '@/lib/db';
+import { getProductById, getRelatedProducts } from '@/lib/db'; // Keep as static fallbacks if needed
 import { FiStar, FiHeart, FiLayers, FiTruck, FiShield, FiCornerDownLeft } from 'react-icons/fi';
 import styles from './Product.module.css';
 
@@ -71,22 +72,69 @@ export default function ProductDetailPage() {
   const [qty, setQty] = useState(1);
   const [activeAccordion, setActiveAccordion] = useState('details'); // 'details' | 'shipping' | 'cert'
   const [addedToCart, setAddedToCart] = useState(false);
+  const [activeImgIndex, setActiveImgIndex] = useState(0);
+
+  // Cart Context
+  const { addToCart, toggleWishlist, isInWishlist } = useCart();
 
   useEffect(() => {
-    if (id) {
-      const data = getProductById(id);
-      setProduct(data);
-      if (data) {
-        // Fetch matching items
-        const related = getRelatedProducts(data.category, data.id);
-        setRelatedProducts(related);
-        
-        // Default size based on category
-        if (data.category === 'rings') setSelectedSize('7');
-        else if (data.category === 'bracelets') setSelectedSize('M');
-        else setSelectedSize('18"');
+    if (!id) return;
+
+    async function fetchProductData() {
+      try {
+        const res = await fetch('/api/products');
+        if (res.ok) {
+          const list = await res.json();
+          const data = list.find(p => p.id === id);
+          if (data) {
+            setProduct(data);
+            const related = list.filter(p => p.category === data.category && p.id !== data.id).slice(0, 4);
+            setRelatedProducts(related);
+            
+            setSelectedSize(prev => {
+              if (prev) return prev;
+              if (data.category === 'rings') return '7';
+              else if (data.category === 'bracelets') return 'M';
+              return '18"';
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Error loading product details:', err);
       }
     }
+
+    fetchProductData();
+
+    let sse;
+    function connectSSE() {
+      sse = new EventSource('/api/products/stream');
+      sse.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'initial' || msg.type === 'products') {
+            const list = msg.products;
+            const data = list.find(p => p.id === id);
+            if (data) {
+              setProduct(data);
+              const related = list.filter(p => p.category === data.category && p.id !== data.id).slice(0, 4);
+              setRelatedProducts(related);
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+      sse.onerror = () => {
+        sse.close();
+        setTimeout(connectSSE, 5000);
+      };
+    }
+    connectSSE();
+
+    return () => {
+      if (sse) sse.close();
+    };
   }, [id]);
 
   if (!product) {
@@ -123,6 +171,8 @@ export default function ProductDetailPage() {
   };
 
   const handleAddToCart = () => {
+    if (!product) return;
+    addToCart(product, qty, selectedMetal, selectedSize || sizes[0]);
     setAddedToCart(true);
     setTimeout(() => {
       setAddedToCart(false);
@@ -138,7 +188,6 @@ export default function ProductDetailPage() {
   return (
     <>
       <Navbar />
-      <Cursor />
 
       <main className={styles.main}>
         {/* Detail Panel */}
@@ -155,8 +204,50 @@ export default function ProductDetailPage() {
                 <span className={styles.activeCrumb}>{product.title.split(' ')[0]}</span>
               </div>
               
-              <div className={styles.imageBox}>
-                {getSVG(product.svgType, activeColor)}
+              <div className={styles.imageBox} style={{ display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center', width: '100%' }}>
+                {product.images && product.images.length > 0 ? (
+                  <>
+                    <div style={{ width: '100%', aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', overflow: 'hidden' }}>
+                      <img
+                        src={product.images[activeImgIndex] || product.images[0]}
+                        alt={product.title}
+                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                      />
+                    </div>
+                    {product.images.length > 1 && (
+                      <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap', width: '100%' }}>
+                        {product.images.map((img, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => setActiveImgIndex(idx)}
+                            style={{
+                              width: '60px',
+                              height: '60px',
+                              backgroundColor: 'var(--bg-secondary)',
+                              border: activeImgIndex === idx ? '1px solid var(--gold-primary)' : '1px solid var(--border-subtle)',
+                              padding: '2px',
+                              cursor: 'pointer',
+                              overflow: 'hidden',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.3s'
+                            }}
+                            className="interactive"
+                          >
+                            <img
+                              src={img}
+                              alt={`thumbnail-${idx}`}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  getSVG(product.svgType, activeColor)
+                )}
               </div>
             </div>
 
@@ -243,8 +334,18 @@ export default function ProductDetailPage() {
                   Add To Bag
                 </button>
 
-                <button className={`${styles.utilBtn} interactive`} aria-label="Add to Wishlist">
-                  <FiHeart size={18} />
+                <button 
+                  onClick={() => toggleWishlist(product)} 
+                  className={`${styles.utilBtn} interactive`} 
+                  aria-label="Add to Wishlist"
+                  style={{
+                    color: isInWishlist(product.id) ? 'var(--gold-primary)' : 'var(--text-primary)',
+                    backgroundColor: isInWishlist(product.id) ? 'rgba(197, 160, 89, 0.1)' : 'transparent',
+                    border: isInWishlist(product.id) ? '1px solid var(--border-gold-medium)' : '1px solid var(--border-subtle)',
+                    transition: 'all 0.3s'
+                  }}
+                >
+                  <FiHeart size={18} fill={isInWishlist(product.id) ? 'var(--gold-primary)' : 'none'} />
                 </button>
               </div>
 

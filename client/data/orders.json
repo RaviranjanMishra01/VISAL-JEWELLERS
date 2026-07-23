@@ -1,0 +1,27 @@
+[
+  {
+    "id": "VSL-225141",
+    "customerName": "ravi",
+    "customerEmail": "ravi@gmail.com",
+    "customerPhone": "9856985698",
+    "address": "new delhi, new da - 803211, France",
+    "items": [
+      {
+        "id": "pendant-1",
+        "title": "Malabar Diamond Rose Gold Pendant",
+        "price": "$171.00",
+        "quantity": 1,
+        "metal": "yellow",
+        "size": "16\"",
+        "image": null
+      }
+    ],
+    "subtotal": "$171.00",
+    "tax": "$25.65",
+    "shipping": "$50.00",
+    "total": "$246.65",
+    "paymentMethod": "Mock Card Payment",
+    "status": "Shipped",
+    "createdAt": "2026-07-22T12:46:26.874Z"
+  }
+]

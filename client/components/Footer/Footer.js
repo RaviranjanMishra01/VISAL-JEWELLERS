@@ -1,13 +1,61 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FaInstagram, FaFacebookF, FaPinterestP } from 'react-icons/fa';
+import Link from 'next/link';
 import styles from './Footer.module.css';
 
 export default function Footer() {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [settings, setSettings] = useState({
+    email: 'salon@visal-jewellers.com',
+    phone: '+44 (0) 20 7946 0885',
+    address: '102 Elite Avenue, Gold Souk Road, London, United Kingdom',
+    brandDesc: 'Shaping raw elegance into timeless masterworks. Since 1980, creating the benchmark in high-end gold and certified diamond designs.'
+  });
+
+  useEffect(() => {
+    async function fetchSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        if (res.ok) {
+          const data = await res.json();
+          setSettings(data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch settings:', err);
+      }
+    }
+    fetchSettings();
+
+    let sse;
+    function connectSSE() {
+      sse = new EventSource('/api/products/stream');
+      sse.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'initial') {
+            setSettings(msg.settings);
+          } else if (msg.type === 'settings') {
+            setSettings(msg.settings);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+      sse.onerror = () => {
+        sse.close();
+        setTimeout(connectSSE, 5000);
+      };
+    }
+    connectSSE();
+
+    return () => {
+      if (sse) sse.close();
+    };
+  }, []);
 
   const handleSubscribe = (e) => {
     e.preventDefault();
@@ -62,7 +110,7 @@ export default function Footer() {
             <span className={styles.footerLogo}>V</span>
             <h3 className={styles.footerBrandName}>Visal Jewellers</h3>
             <p className={styles.footerBrandDesc}>
-              Shaping raw elegance into timeless masterworks. Since 1980, creating the benchmark in high-end gold and certified diamond designs.
+              {settings.brandDesc}
             </p>
           </div>
 
@@ -81,12 +129,11 @@ export default function Footer() {
           <div className={styles.footerCol}>
             <h4>Flagship Salon</h4>
             <p className={styles.address}>
-              102 Elite Avenue, Gold Souk Road,<br />
-              London, United Kingdom
+              {settings.address}
             </p>
             <p className={styles.contactInfo}>
-              T: +44 (0) 20 7946 0885<br />
-              E: salon@visal-jewellers.com
+              T: {settings.phone}<br />
+              E: {settings.email}
             </p>
           </div>
 
@@ -123,6 +170,7 @@ export default function Footer() {
             <a href="#" className="interactive">Privacy Policy</a>
             <a href="#" className="interactive">Terms of Service</a>
             <a href="#" className="interactive">Certificate Authenticity</a>
+            <Link href="/admin" className="interactive">Admin Portal</Link>
           </div>
         </div>
       </div>

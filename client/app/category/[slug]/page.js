@@ -5,8 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar/Navbar';
 import Footer from '@/components/Footer/Footer';
-import Cursor from '@/components/Cursor/Cursor';
-import { getProductsByCategory } from '@/lib/db';
+import { getProductsByCategory } from '@/lib/db'; // Keep as static fallback if needed
 import { FiStar, FiFilter, FiArrowLeft } from 'react-icons/fi';
 import styles from './Category.module.css';
 
@@ -63,10 +62,48 @@ export default function CategoryPage() {
   const [sortOption, setSortOption] = useState('default');
 
   useEffect(() => {
-    if (slug) {
-      const data = getProductsByCategory(slug);
-      setProductsList(data);
+    if (!slug) return;
+
+    async function fetchCategoryData() {
+      try {
+        const res = await fetch('/api/products');
+        if (res.ok) {
+          const list = await res.json();
+          const filtered = list.filter(p => p.category === slug);
+          setProductsList(filtered);
+        }
+      } catch (err) {
+        console.error('Failed to load category products:', err);
+      }
     }
+
+    fetchCategoryData();
+
+    let sse;
+    function connectSSE() {
+      sse = new EventSource('/api/products/stream');
+      sse.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'initial' || msg.type === 'products') {
+            const list = msg.products;
+            const filtered = list.filter(p => p.category === slug);
+            setProductsList(filtered);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+      sse.onerror = () => {
+        sse.close();
+        setTimeout(connectSSE, 5000);
+      };
+    }
+    connectSSE();
+
+    return () => {
+      if (sse) sse.close();
+    };
   }, [slug]);
 
   const categoryTitles = {
@@ -111,7 +148,6 @@ export default function CategoryPage() {
   return (
     <>
       <Navbar />
-      <Cursor />
 
       <main className={styles.main}>
         {/* Category Header Banner */}
@@ -204,8 +240,16 @@ export default function CategoryPage() {
                     <span className={styles.tagBadge}>{product.tag}</span>
                   )}
 
-                  <div className={styles.imageContainer}>
-                    {getSVG(product.svgType, product.color)}
+                  <div className={styles.imageContainer} style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {product.images && product.images.length > 0 ? (
+                      <img
+                        src={product.images[0]}
+                        alt={product.title}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      getSVG(product.svgType, product.color)
+                    )}
                   </div>
 
                   <div className={styles.info}>

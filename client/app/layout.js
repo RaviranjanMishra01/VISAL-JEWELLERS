@@ -1,6 +1,6 @@
 import './globals.css';
 import SmoothScrollProvider from '@/components/Animations/SmoothScrollProvider';
-import Cursor from '@/components/Cursor/Cursor';
+import { CartProvider } from '@/context/CartContext';
 
 export const metadata = {
   title: 'Visal Jewellers | Luxury Gold & Diamond Jewellery',
@@ -22,18 +22,17 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>
         {/* Luxury Background Noise Texture */}
         <div className="luxury-noise" />
 
-        {/* Dynamic Interactive Custom Cursor */}
-        <Cursor />
-
-        {/* Smooth Scroll Engine Wrapper */}
-        <SmoothScrollProvider>
-          {children}
-        </SmoothScrollProvider>
+        <CartProvider>
+          {/* Smooth Scroll Engine Wrapper */}
+          <SmoothScrollProvider>
+            {children}
+          </SmoothScrollProvider>
+        </CartProvider>
       </body>
     </html>
   );
